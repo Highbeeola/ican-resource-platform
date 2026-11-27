@@ -26,14 +26,14 @@ export default async function ResourceItemPage({
   if (isVideo) {
     const { data } = await supabase
       .from("videos")
-      .select("*, subject:subjects(*)")
+      .select("*, subject:subjects(*, level:levels(price))")
       .eq("id", id)
       .single();
     itemData = data;
   } else {
     const { data } = await supabase
       .from("resources")
-      .select("*, subject:subjects(*)")
+      .select("*, subject:subjects(*, level:levels(price))")
       .eq("id", id)
       .single();
     itemData = data;
@@ -44,48 +44,43 @@ export default async function ResourceItemPage({
   }
 
   // ---------------------------------------------------------------
-  // ACCESS CONTROL (same rules as the subject details page)
+  // ACCESS CONTROL (Level-based enrollment guard + admin/publish rules)
   // ---------------------------------------------------------------
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Must be logged in to view any material
   if (!user) {
     redirect("/login");
   }
+
+  let hasAccess = false;
+  const levelPrice = Number(itemData.subject?.level?.price || 0);
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("role, is_super_admin")
     .eq("id", user.id)
     .single();
-  const isAdmin = profile?.role === "admin" || !!profile?.is_super_admin;
+  const isAdmin = Boolean(profile?.role === "admin" || profile?.is_super_admin);
 
   // Hide unpublished material from everyone except admins
   if (!isAdmin && itemData.is_published === false) {
     notFound();
   }
 
-  const subjectPrice = itemData.subject?.price;
-  const isFree = subjectPrice === 0 || !subjectPrice;
+  const { data: enrollment } = await supabase
+    .from("enrollments")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("level_id", itemData.subject?.level_id)
+    .eq("status", "active")
+    .maybeSingle();
 
-  let hasAccess = isAdmin || isFree;
-
-  if (!hasAccess) {
-    const { data: enrollment } = await supabase
-      .from("enrollments")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("subject_id", itemData.subject_id)
-      .eq("status", "active")
-      .maybeSingle();
-    hasAccess = !!enrollment;
-  }
+  hasAccess = Boolean(enrollment) || isAdmin || levelPrice === 0;
 
   if (!hasAccess) {
-    // Send them back to the course page where they can enroll
-    redirect(`/resources/${itemData.subject_id}`);
+    redirect(`/resources/subject/${itemData.subject_id}`);
   }
 
   // ---------------------------------------------------------------

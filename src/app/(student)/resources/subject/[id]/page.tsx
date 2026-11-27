@@ -58,27 +58,30 @@ export default async function SubjectDetailsPage({
       .select("role, is_super_admin")
       .eq("id", user.id)
       .single();
-    const isAdmin = profile?.role === "admin" || profile?.is_super_admin;
+    const isAdmin = Boolean(
+      profile?.role === "admin" || profile?.is_super_admin,
+    );
 
-    // Check if they paid for this specific course
+    // Check if they paid for this specific stage/level
     const { data: enrollment } = await supabase
       .from("enrollments")
       .select("id")
       .eq("user_id", user.id)
-      .eq("level_id", subject.level.id)
+      .eq("level_id", subject.level?.id)
       .eq("status", "active")
       .maybeSingle();
 
-    // They have access IF: They are admin, OR they are enrolled, OR the course is Free (0)
-    isEnrolled =
-      !!enrollment || isAdmin || subject.level?.price === 0 || !subject.price;
+    const levelPrice = Number(subject.level?.price ?? 0);
+
+    // They have access IF: They are admin, OR they are enrolled, OR the level is Free (0)
+    isEnrolled = Boolean(enrollment) || isAdmin || levelPrice === 0;
   }
 
   // Format the price in Naira
   const formattedPrice = new Intl.NumberFormat("en-NG", {
     style: "currency",
     currency: "NGN",
-  }).format(subject.level?.price || 0);
+  }).format(Number(subject.level?.price ?? 0));
 
   // 3. Fetch Modules for this Subject
   const { data: modules } = await supabase
@@ -186,7 +189,7 @@ export default async function SubjectDetailsPage({
             <div>
               <span className="px-3 py-1 bg-blue-50 text-ink border border-blue-200 text-xs font-semibold rounded-full uppercase">
                 {subject.level?.programme?.slug === "atswa" ? "ATSWA" : "ICAN"}{" "}
-                • {subject.level?.name} Stage
+                - {subject.level?.name} Stage
               </span>
 
               <div className="flex justify-between items-start gap-4 mt-3">
@@ -281,8 +284,9 @@ export default async function SubjectDetailsPage({
                   </Link>
                 ) : !isEnrolled ? (
                   <PaystackEnrollButton
+                    userId={user.id}
                     levelId={subject.level_id}
-                    amount={subject.level?.price || 0}
+                    amount={Number(subject.level?.price ?? 0)}
                     email={user.email || ""}
                     levelName={subject.level?.name || "this Stage"}
                   />
@@ -371,8 +375,14 @@ export default async function SubjectDetailsPage({
                           <>
                             {/* VIDEOS IN MODULE */}
                             {modVideos.map((vid: Video, vIdx: number) => {
-                              const content = (
-                                <div className="group p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-blue-50/50 transition cursor-pointer">
+                              const rowBody = (
+                                <div
+                                  className={`group p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition ${
+                                    isEnrolled
+                                      ? "hover:bg-blue-50/50 cursor-pointer"
+                                      : "bg-slate-50/40"
+                                  }`}
+                                >
                                   <div className="flex items-start sm:items-center gap-3.5 min-w-0">
                                     <PlayCircle className="w-5 h-5 text-rose-500 flex-shrink-0 mt-0.5 sm:mt-0" />
                                     <div className="min-w-0">
@@ -411,18 +421,25 @@ export default async function SubjectDetailsPage({
                                 <Link
                                   key={vid.id}
                                   href={`/resources/item/${vid.id}?type=video`}
+                                  className="block"
                                 >
-                                  {content}
+                                  {rowBody}
                                 </Link>
                               ) : (
-                                <div key={vid.id}>{content}</div>
+                                <div key={vid.id}>{rowBody}</div>
                               );
                             })}
 
                             {/* PDFs/NOTES IN MODULE */}
                             {modResources.map((res: Resource, rIdx: number) => {
-                              const content = (
-                                <div className="group p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-amber-50/50 transition cursor-pointer">
+                              const rowBody = (
+                                <div
+                                  className={`group p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition ${
+                                    isEnrolled
+                                      ? "hover:bg-amber-50/50 cursor-pointer"
+                                      : "bg-slate-50/40"
+                                  }`}
+                                >
                                   <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
                                     <FileText className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5 sm:mt-0" />
                                     <div className="min-w-0">
@@ -463,11 +480,12 @@ export default async function SubjectDetailsPage({
                                 <Link
                                   key={res.id}
                                   href={`/resources/item/${res.id}?type=doc`}
+                                  className="block"
                                 >
-                                  {content}
+                                  {rowBody}
                                 </Link>
                               ) : (
-                                <div key={res.id}>{content}</div>
+                                <div key={res.id}>{rowBody}</div>
                               );
                             })}
                           </>
@@ -503,8 +521,14 @@ export default async function SubjectDetailsPage({
                     </div>
                     <div className="divide-y divide-slate-100">
                       {unassignedVideos.map((vid: Video) => {
-                        const content = (
-                          <div className="group flex items-center justify-between p-4 hover:bg-blue-50 transition gap-4 cursor-pointer">
+                        const rowBody = (
+                          <div
+                            className={`group flex items-center justify-between p-4 transition gap-4 ${
+                              isEnrolled
+                                ? "hover:bg-blue-50 cursor-pointer"
+                                : "bg-slate-50/40"
+                            }`}
+                          >
                             <div className="flex items-center gap-3 min-w-0">
                               <PlayCircle className="w-5 h-5 text-rose-500 flex-shrink-0" />
                               <span className="text-sm font-semibold truncate group-hover:text-ink transition-colors">
@@ -538,17 +562,24 @@ export default async function SubjectDetailsPage({
                           <Link
                             key={vid.id}
                             href={`/resources/item/${vid.id}?type=video`}
+                            className="block"
                           >
-                            {content}
+                            {rowBody}
                           </Link>
                         ) : (
-                          <div key={vid.id}>{content}</div>
+                          <div key={vid.id}>{rowBody}</div>
                         );
                       })}
 
                       {unassignedDocs.map((doc: Resource) => {
-                        const content = (
-                          <div className="group flex items-center justify-between p-4 hover:bg-amber-50 transition gap-4 cursor-pointer">
+                        const rowBody = (
+                          <div
+                            className={`group flex items-center justify-between p-4 transition gap-4 ${
+                              isEnrolled
+                                ? "hover:bg-amber-50 cursor-pointer"
+                                : "bg-slate-50/40"
+                            }`}
+                          >
                             <div className="flex items-center gap-3 min-w-0">
                               <FileText className="w-5 h-5 text-emerald-500 flex-shrink-0" />
                               <span className="text-sm font-semibold truncate group-hover:text-accent-hover transition-colors">
@@ -582,11 +613,12 @@ export default async function SubjectDetailsPage({
                           <Link
                             key={doc.id}
                             href={`/resources/item/${doc.id}?type=doc`}
+                            className="block"
                           >
-                            {content}
+                            {rowBody}
                           </Link>
                         ) : (
-                          <div key={doc.id}>{content}</div>
+                          <div key={doc.id}>{rowBody}</div>
                         );
                       })}
                     </div>
@@ -605,8 +637,14 @@ export default async function SubjectDetailsPage({
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {examPrepResources.map((res: Resource) => {
-                  const content = (
-                    <div className="p-4 border border-slate-200 rounded-xl hover:border-amber-400 hover:shadow-md transition bg-slate-50 flex flex-col gap-2 h-full justify-between">
+                  const cardBody = (
+                    <div
+                      className={`p-4 border border-slate-200 rounded-xl transition flex flex-col gap-2 h-full justify-between ${
+                        isEnrolled
+                          ? "hover:border-amber-400 hover:shadow-md bg-slate-50"
+                          : "bg-slate-50/60"
+                      }`}
+                    >
                       <div className="flex justify-between items-start">
                         <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded uppercase">
                           {res.resource_type.replace("_", " ")}
@@ -629,11 +667,14 @@ export default async function SubjectDetailsPage({
                     <Link
                       key={res.id}
                       href={`/resources/item/${res.id}?type=doc`}
+                      className="block h-full"
                     >
-                      {content}
+                      {cardBody}
                     </Link>
                   ) : (
-                    <div key={res.id}>{content}</div>
+                    <div key={res.id} className="h-full">
+                      {cardBody}
+                    </div>
                   );
                 })}
               </div>

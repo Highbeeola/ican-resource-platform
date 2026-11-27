@@ -7,6 +7,7 @@ import { Loader2, Lock } from "lucide-react";
 import toast from "react-hot-toast";
 
 interface Props {
+  userId: string;
   levelId: string;
   levelName: string;
   amount: number; // In Naira
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export default function PaystackEnrollButton({
+  userId,
   levelId,
   levelName,
   amount,
@@ -22,12 +24,17 @@ export default function PaystackEnrollButton({
   const [isPending, startTransition] = useTransition();
   const [isVerifying, setIsVerifying] = useState(false);
 
-  // Configure Paystack
+  // Configure Paystack with metadata
   const config = {
-    reference: `KRL_${new Date().getTime()}_${Math.floor(Math.random() * 1000000)}`,
+    reference: `KRL_${Date.now()}_${Math.floor(Math.random() * 1000000)}`,
     email: email,
-    amount: amount * 100, // Convert Naira to Kobo!
+    amount: amount * 100, // Convert Naira to Kobo
     publicKey: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY as string,
+    metadata: {
+      user_id: userId,
+      level_id: levelId,
+      custom_fields: [],
+    },
   };
 
   const initializePayment = usePaystackPayment(config);
